@@ -4,46 +4,40 @@ import React, { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  GAME_STORY_DATA,
   CHARACTERS,
   PLANETS,
+  mergedStoryNodes,
 } from "@/core/parser/simulationData";
-import {
-  StoryNode,
-  ChoiceAction,
-  NodeCondition,
-} from "@/core/types/schema";
+import { ChoiceAction, StoryNode } from "@/core/types/schema";
 import { useGameStore } from "@/core/store/useGameStore";
 import { Plus, Trash2, Wand2, Save } from "lucide-react";
-import { parseConditionString, parseMutations } from "@/core/parser/conditionParser";
+import {
+  parseConditionString,
+  parseMutations,
+} from "@/core/parser/conditionParser";
+import Field, { adminInputClass } from "./Field";
+import ImagePicker from "./ImagePicker";
 
 /**
- * 스토리 노드 인스펙터 (CMS) — 좌측 패널 / 모바일 시뮬레이터 우측.
+ * 스토리 노드 편집기.
+ * 좌측: 시드+오버라이드 머지 노드 리스트 / + 새 노드
+ * 우측: 노드 편집 (ID / 배경 / 화자 / 조건 / 본문 / 분기들)
  *
- *  ┌────────────────┐
- *  │ 노드 리스트       │ ─ 시드 + 런타임 오버라이드 머지본
- *  │ + 새 노드 만들기   │
- *  ├────────────────┤
- *  │ 노드 편집기       │ ─ ID/배경/화자/조건/내용/선택지
- *  └────────────────┘
- *
- * 저장 시 store.upsertStoryNode 로 즉시 우측 시뮬레이터에 반영.
+ * 저장 시 zustand.upsertStoryNode → 우측 시뮬레이터 즉시 반영.
  */
-export default function AdminPanel() {
+export default function StoryNodeEditor() {
   const setCurrentNodeId = useGameStore((s) => s.setCurrentNodeId);
   const upsertStoryNode = useGameStore((s) => s.upsertStoryNode);
   const removeStoryNode = useGameStore((s) => s.removeStoryNode);
   const overrides = useGameStore((s) => s.storyNodes);
+  const characterOverrides = useGameStore((s) => s.characters);
 
-  // 머지된 마스터 리스트 (오버라이드 우선)
-  const allNodes = useMemo(() => {
-    const map = new Map<string, StoryNode>();
-    GAME_STORY_DATA.forEach((n) => map.set(n.nodeId, n));
-    Object.values(overrides).forEach((n) => map.set(n.nodeId, n));
-    return Array.from(map.values()).sort((a, b) =>
-      a.nodeId.localeCompare(b.nodeId),
-    );
-  }, [overrides]);
+  const allNodes = useMemo(() => mergedStoryNodes(overrides), [overrides]);
+  const allCharacters = useMemo(() => {
+    const map = new Map(CHARACTERS.map((c) => [c.id, c]));
+    Object.values(characterOverrides).forEach((c) => map.set(c.id, c));
+    return Array.from(map.values());
+  }, [characterOverrides]);
 
   const [editing, setEditing] = useState<StoryNode>(() => emptyNode());
 
@@ -62,21 +56,14 @@ export default function AdminPanel() {
   };
 
   const handleAIDraft = () => {
-    // Vertex AI 연동을 가정한 mock — 임시 분기 3개 추가.
     const draft: StoryNode = {
       ...editing,
-      text: editing.text || "[AI 초안] 어두운 골목에 들어섰다. 무언가 꿈틀거린다.",
+      text:
+        editing.text ||
+        "[AI 초안] 어두운 골목에 들어섰다. 무언가 꿈틀거린다.",
       choices: [
-        {
-          label: "대치한다",
-          targetNodeId: "AI_BR_A",
-          mutations: { 이성적: 1 },
-        },
-        {
-          label: "도망친다",
-          targetNodeId: "AI_BR_B",
-          mutations: { HP: -1 },
-        },
+        { label: "대치한다", targetNodeId: "AI_BR_A", mutations: { 이성적: 1 } },
+        { label: "도망친다", targetNodeId: "AI_BR_B", mutations: { HP: -1 } },
         {
           label: "숨어서 관찰한다",
           targetNodeId: "AI_BR_C",
@@ -88,17 +75,14 @@ export default function AdminPanel() {
   };
 
   return (
-    <div className="w-full h-full bg-slate-100 text-slate-800 grid grid-cols-[260px_1fr] overflow-hidden">
-      {/* ─── 좌측: 노드 리스트 ─── */}
+    <div className="grid grid-cols-[240px_1fr] h-full overflow-hidden">
+      {/* 좌측: 노드 리스트 */}
       <aside className="bg-white border-r border-slate-200 flex flex-col min-h-0">
         <div className="p-3 border-b border-slate-200">
-          <h2 className="text-sm font-bold flex items-center gap-1">
-            <span className="text-indigo-600">🛠</span> 스토리 노드
-          </h2>
           <Button
             size="sm"
             variant="outline"
-            className="w-full mt-2 justify-start"
+            className="w-full justify-start"
             onClick={() => setEditing(emptyNode())}
           >
             <Plus className="size-3.5" /> 새 노드
@@ -147,9 +131,9 @@ export default function AdminPanel() {
         </div>
       </aside>
 
-      {/* ─── 우측: 노드 편집기 ─── */}
+      {/* 우측: 편집기 */}
       <main className="overflow-y-auto p-5 min-h-0">
-        <div className="max-w-2xl mx-auto space-y-4">
+        <div className="max-w-3xl mx-auto space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-xl font-bold">노드 편집기</h2>
@@ -182,7 +166,7 @@ export default function AdminPanel() {
                   onChange={(e) =>
                     setEditing({ ...editing, nodeId: e.target.value })
                   }
-                  className="input"
+                  className={adminInputClass()}
                   placeholder="N00100"
                 />
               </Field>
@@ -194,7 +178,7 @@ export default function AdminPanel() {
                     onChange={(e) =>
                       setEditing({ ...editing, backgroundId: e.target.value })
                     }
-                    className="input"
+                    className={adminInputClass()}
                     placeholder="고양이별_도시"
                   />
                 </Field>
@@ -207,10 +191,10 @@ export default function AdminPanel() {
                         speakerId: e.target.value || undefined,
                       })
                     }
-                    className="input"
+                    className={adminInputClass()}
                   >
                     <option value="">(내레이션)</option>
-                    {CHARACTERS.map((c) => (
+                    {allCharacters.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
@@ -219,7 +203,10 @@ export default function AdminPanel() {
                 </Field>
               </div>
 
-              <Field label="출현 조건 (옵션 컬럼) — 예: '층<3, 마트=0'">
+              <Field
+                label="출현 조건"
+                hint="예: '층<3, 마트=0' (쉼표 구분)"
+              >
                 <input
                   value={(editing.conditions?.comparisons ?? []).join(", ")}
                   onChange={(e) =>
@@ -228,7 +215,7 @@ export default function AdminPanel() {
                       conditions: parseConditionString(e.target.value),
                     })
                   }
-                  className="input font-mono text-xs"
+                  className={`${adminInputClass()} font-mono text-xs`}
                   placeholder="층<3, 마트=0"
                 />
               </Field>
@@ -239,7 +226,7 @@ export default function AdminPanel() {
                   onChange={(e) =>
                     setEditing({ ...editing, text: e.target.value })
                   }
-                  className="input h-24 resize-none"
+                  className={`${adminInputClass()} h-24 resize-none`}
                 />
               </Field>
             </CardContent>
@@ -291,21 +278,28 @@ export default function AdminPanel() {
             </CardContent>
           </Card>
 
-          <style>{`
-            .input {
-              width: 100%;
-              padding: 0.5rem 0.75rem;
-              border: 1px solid rgb(203 213 225);
-              border-radius: 0.5rem;
-              font-size: 0.875rem;
-              background: white;
-            }
-            .input:focus {
-              outline: none;
-              border-color: rgb(99 102 241);
-              box-shadow: 0 0 0 3px rgba(99,102,241,0.2);
-            }
-          `}</style>
+          {/* 노드 단위 배경 자료 — 향후 backgroundId 매니페스트 연동에 사용 */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">배경 미리보기 (참고용)</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <ImagePicker
+                value={undefined}
+                onChange={() => {
+                  /* TODO: 노드별 backgroundUrl 추가 시 연동 */
+                }}
+                label={`'${editing.backgroundId}' 배경`}
+                assetKind="background"
+                suggestedPrompt={`Visual novel background, '${editing.backgroundId}', painterly anime, mobile portrait, no text`}
+                defaultAspect="9:16"
+              />
+              <p className="text-[11px] text-slate-500 mt-2">
+                현재는 backgroundId 문자열로 자동 매칭되며, 노드별 직접 지정은
+                다음 버전에서 지원 예정.
+              </p>
+            </CardContent>
+          </Card>
         </div>
       </main>
     </div>
@@ -333,7 +327,7 @@ function ChoiceEditor({
           <input
             value={choice.label}
             onChange={(e) => onChange({ ...choice, label: e.target.value })}
-            className="input"
+            className={adminInputClass()}
           />
         </Field>
         <Field label="타겟 노드 ID">
@@ -342,7 +336,7 @@ function ChoiceEditor({
             onChange={(e) =>
               onChange({ ...choice, targetNodeId: e.target.value })
             }
-            className="input font-mono text-xs"
+            className={`${adminInputClass()} font-mono text-xs`}
           />
         </Field>
         <Field label="확률(%)">
@@ -355,11 +349,14 @@ function ChoiceEditor({
                 probability: e.target.value ? Number(e.target.value) : undefined,
               })
             }
-            className="input"
+            className={adminInputClass()}
           />
         </Field>
       </div>
-      <Field label="아이템 및 스탯 변동 — 예: '밧줄+1, HP-1'">
+      <Field
+        label="아이템 및 스탯 변동"
+        hint="예: '밧줄+1, HP-1' (쉼표 구분, 부호 필수)"
+      >
         <input
           defaultValue={mutationStr}
           onBlur={(e) => {
@@ -369,7 +366,7 @@ function ChoiceEditor({
               mutations: Object.keys(m).length ? m : undefined,
             });
           }}
-          className="input font-mono text-xs"
+          className={`${adminInputClass()} font-mono text-xs`}
           placeholder="이성적+1, HP-1"
         />
       </Field>
@@ -382,23 +379,6 @@ function ChoiceEditor({
   );
 }
 
-function Field({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className="block">
-      <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
-        {label}
-      </span>
-      {children}
-    </label>
-  );
-}
-
 function emptyNode(): StoryNode {
   return {
     nodeId: "NEW_NODE_001",
@@ -408,6 +388,3 @@ function emptyNode(): StoryNode {
     choices: [{ label: "로비로 가기", targetNodeId: "LOBBY" }],
   };
 }
-
-// 미사용이지만 타입 export 안전 유지를 위해 keep
-export type { NodeCondition };

@@ -6,6 +6,7 @@ import {
   getNodeData,
   getCharacter,
   getPlanetByNodeId,
+  getBackgroundUrl,
 } from "@/core/parser/simulationData";
 import { evaluateCondition } from "@/core/parser/conditionParser";
 import { motion, AnimatePresence } from "framer-motion";
@@ -32,6 +33,8 @@ export default function ExplorationScene() {
   const player = useGameStore((s) => s.player);
   const nodeId = useGameStore((s) => s.navigation.currentNodeId);
   const overrides = useGameStore((s) => s.storyNodes);
+  const planetOverrides = useGameStore((s) => s.planets);
+  const characterOverrides = useGameStore((s) => s.characters);
   const setCurrentNodeId = useGameStore((s) => s.setCurrentNodeId);
   const addItem = useGameStore((s) => s.addItem);
   const updateHP = useGameStore((s) => s.updateHP);
@@ -41,7 +44,8 @@ export default function ExplorationScene() {
   const unlockCharacter = useGameStore((s) => s.unlockCharacter);
 
   const nodeData = getNodeData(nodeId, overrides);
-  const planet = getPlanetByNodeId(nodeId);
+  const planet = getPlanetByNodeId(nodeId, planetOverrides);
+  const backgroundUrl = getBackgroundUrl(nodeData?.backgroundId);
 
   const [chatLog, setChatLog] = useState<ChatLine[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -104,9 +108,22 @@ export default function ExplorationScene() {
 
   return (
     <div className="relative w-full h-full flex flex-col bg-slate-50 overflow-hidden">
+      {/* 배경 이미지 (있으면) — 채팅/HUD 가 떠있는 형태 */}
+      {backgroundUrl && (
+        <div className="pointer-events-none absolute inset-0 z-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={backgroundUrl}
+            alt={nodeData.backgroundId}
+            className="size-full object-cover opacity-90"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-white/0 via-white/40 to-white/85" />
+        </div>
+      )}
+
       {/* 상단 헤더: 행성+챕터 이름 */}
-      <div className="px-3 pt-3">
-        <div className="flex items-center justify-between rounded-2xl bg-white px-4 py-3 ring-1 ring-slate-200 shadow-sm">
+      <div className="relative z-10 px-3 pt-3">
+        <div className="flex items-center justify-between rounded-2xl bg-white/95 backdrop-blur px-4 py-3 ring-1 ring-slate-200 shadow-sm">
           <div className="min-w-0">
             <h1 className="font-bold text-base text-slate-800 truncate">
               {planet?.name ?? "탐험"}
@@ -129,17 +146,21 @@ export default function ExplorationScene() {
       {/* 채팅(대사) 영역 */}
       <div
         ref={scrollRef}
-        className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0"
+        className="relative z-10 flex-1 overflow-y-auto p-3 space-y-2 min-h-0"
       >
         <AnimatePresence initial={false}>
           {chatLog.map((line) => (
-            <ChatBubble key={line.id} line={line} />
+            <ChatBubble
+              key={line.id}
+              line={line}
+              characterOverrides={characterOverrides}
+            />
           ))}
         </AnimatePresence>
       </div>
 
       {/* 선택지 영역 */}
-      <div className="px-3 space-y-1.5">
+      <div className="relative z-10 px-3 space-y-1.5">
         {nodeData.choices.map((c, i) => {
           const conditionsOk = evaluateCondition(
             nodeData.conditions,
@@ -183,7 +204,7 @@ export default function ExplorationScene() {
       </div>
 
       {/* 하단 액션 바: 하트 + 가방 + 로비 */}
-      <div className="mt-3 px-3 pb-3 flex items-center justify-between gap-2 border-t border-slate-200 pt-3 bg-white/80 backdrop-blur">
+      <div className="relative z-10 mt-3 px-3 pb-3 flex items-center justify-between gap-2 border-t border-slate-200 pt-3 bg-white/85 backdrop-blur">
         <HeartsHUD />
         <div className="flex items-center gap-2">
           <button
@@ -209,8 +230,14 @@ export default function ExplorationScene() {
   );
 }
 
-function ChatBubble({ line }: { line: ChatLine }) {
-  const ch = getCharacter(line.speakerId);
+function ChatBubble({
+  line,
+  characterOverrides,
+}: {
+  line: ChatLine;
+  characterOverrides: Record<string, import("@/core/types/schema").CharacterData>;
+}) {
+  const ch = getCharacter(line.speakerId, characterOverrides);
   return (
     <motion.div
       initial={{ opacity: 0, y: 8 }}
@@ -220,26 +247,38 @@ function ChatBubble({ line }: { line: ChatLine }) {
     >
       {ch ? (
         <>
-          <div
-            className="size-9 shrink-0 rounded-full ring-2 ring-white grid place-items-center text-sm font-bold text-white shadow"
-            style={{
-              background: `radial-gradient(circle at 30% 30%, ${ch.color}, #1e293b)`,
-            }}
-          >
-            {ch.name.slice(0, 1)}
+          <div className="size-9 shrink-0 rounded-full ring-2 ring-white grid place-items-center text-sm font-bold text-white shadow overflow-hidden">
+            {ch.portraitUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={ch.portraitUrl}
+                alt={ch.name}
+                className="size-full object-cover"
+                draggable={false}
+              />
+            ) : (
+              <div
+                className="size-full grid place-items-center"
+                style={{
+                  background: `radial-gradient(circle at 30% 30%, ${ch.color}, #1e293b)`,
+                }}
+              >
+                {ch.name.slice(0, 1)}
+              </div>
+            )}
           </div>
           <div className="flex flex-col gap-1 min-w-0">
             <span className="text-[11px] font-semibold text-slate-500">
               {ch.name}
             </span>
-            <div className="rounded-2xl rounded-tl-sm bg-white px-3 py-2 ring-1 ring-slate-200 shadow-sm text-sm text-slate-800 leading-relaxed">
+            <div className="rounded-2xl rounded-tl-sm bg-white/95 backdrop-blur px-3 py-2 ring-1 ring-slate-200 shadow-sm text-sm text-slate-800 leading-relaxed">
               {line.text}
             </div>
           </div>
         </>
       ) : (
         // 화자가 없는 경우 = 지문/내레이션 (가운데 정렬)
-        <div className="w-full text-center text-xs text-slate-500 italic py-1">
+        <div className="w-full text-center text-xs text-slate-700 italic py-1 px-3 rounded-lg bg-white/80 backdrop-blur">
           {line.text}
         </div>
       )}

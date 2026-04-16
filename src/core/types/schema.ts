@@ -49,6 +49,8 @@ export interface PlanetData {
   palette: [string, string];
   /** 토성 고리 표시 여부 */
   ringed?: boolean;
+  /** 외부 이미지 (asset 매니페스트 또는 업로드) — 있으면 SVG 대신 사용 */
+  imageUrl?: string;
 }
 
 export interface CharacterData {
@@ -59,6 +61,34 @@ export interface CharacterData {
   color: string;
   /** 잠금 상태 시 보여줄 식별 라벨 */
   silhouette?: string;
+  /** 원형 아바타 이미지 — 있으면 색상 대신 사용 */
+  portraitUrl?: string;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Asset Library (Admin CMS / 업로드 / Gemini 생성물 메타)
+// ─────────────────────────────────────────────────────────────
+export type AssetKind =
+  | "planet"
+  | "character"
+  | "background"
+  | "ui"
+  | "logo"
+  | "concept"
+  | "misc";
+
+export interface AssetEntry {
+  id: string;
+  /** 사람이 읽는 라벨 ("고양이별 도시 배경" 등) */
+  name: string;
+  kind: AssetKind;
+  /** /generated/xxx.png 또는 data: URL */
+  url: string;
+  /** Gemini 로 만들었을 때 사용한 프롬프트 (재생성 가능) */
+  prompt?: string;
+  /** 직접 업로드 / 생성 / 매니페스트 시드 — 출처 구분 */
+  source: "seed" | "generated" | "uploaded";
+  createdAt: number;
 }
 
 export interface LogEntry {
@@ -105,7 +135,17 @@ export interface GlobalGameState {
     isAdminOpen: boolean;
     isSettingsOpen: boolean;
     isInventoryOpen: boolean;
+    /** Admin CMS 워크스페이스의 활성 탭 */
+    adminTab: AdminTab;
   };
   /** 런타임 / Admin 즉시 반영용 노드 오버라이드 맵 */
   storyNodes: Record<string, StoryNode>;
+  /** 캐릭터 / 행성 오버라이드 (시드는 simulationData.ts) */
+  characters: Record<string, CharacterData>;
+  planets: Record<string, PlanetData>;
+  /** 업로드 / Gemini 생성물 라이브러리 — 모든 컨텐츠가 참조하는 단일 소스 */
+  assets: AssetEntry[];
 }
+
+/** Admin CMS 워크스페이스 탭 */
+export type AdminTab = "story" | "character" | "planet" | "asset" | "settings";

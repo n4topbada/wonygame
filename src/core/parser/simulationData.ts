@@ -1,7 +1,10 @@
 import { CharacterData, PlanetData, StoryNode } from "../types/schema";
+import { assetUrl } from "./assetManifest";
 
 // ─────────────────────────────────────────────────────────────
-// 캐릭터 도감 시드
+// 캐릭터 도감 시드 — portraitUrl 은 매니페스트에서 슬러그로 조회.
+// (Gemini 응답 mime type 이 jpeg/png 어느 쪽이든 안전.)
+// 매니페스트에 없으면 색상 fallback 으로 렌더.
 // ─────────────────────────────────────────────────────────────
 export const CHARACTERS: CharacterData[] = [
   {
@@ -9,24 +12,28 @@ export const CHARACTERS: CharacterData[] = [
     name: "헤이은",
     description: "고양이별 출신 동행자.",
     color: "#7DD3D8",
+    portraitUrl: assetUrl("character_heyne"),
   },
   {
     id: "CH_DIRECTOR",
     name: "소장",
     description: "정체 불명의 그림자 인물.",
     color: "#7C3AED",
+    portraitUrl: assetUrl("character_director"),
   },
   {
     id: "CH_LUKE",
     name: "루크",
     description: "엔지니어, 능청스러운 동료.",
     color: "#FBBF24",
+    portraitUrl: assetUrl("character_luke"),
   },
   {
     id: "CH_FOLD",
     name: "폴드",
     description: "수수께끼의 NPC.",
     color: "#F472B6",
+    portraitUrl: assetUrl("character_fold"),
   },
   {
     id: "CH_UNKNOWN",
@@ -34,6 +41,7 @@ export const CHARACTERS: CharacterData[] = [
     description: "아직 만나지 못한 인물.",
     color: "#6B7280",
     silhouette: "???",
+    portraitUrl: assetUrl("character_unknown"),
   },
 ];
 
@@ -50,6 +58,7 @@ export const PLANETS: PlanetData[] = [
     startNodeId: "N00100",
     palette: ["#A78BFA", "#60A5FA"],
     ringed: true,
+    imageUrl: assetUrl("planet_cat_star"),
   },
   {
     id: "P_CARBOSE",
@@ -58,6 +67,7 @@ export const PLANETS: PlanetData[] = [
     description: "모래로 뒤덮인 위성 군집. 주사위 가챠가 시작되는 곳.",
     startNodeId: "C00100",
     palette: ["#86EFAC", "#FACC15"],
+    imageUrl: assetUrl("planet_carbose"),
   },
   {
     id: "P_KEPLER_186F",
@@ -67,6 +77,7 @@ export const PLANETS: PlanetData[] = [
     startNodeId: "K00100",
     palette: ["#FB7185", "#F97316"],
     ringed: false,
+    imageUrl: assetUrl("planet_kepler_186f"),
   },
 ];
 
@@ -260,21 +271,84 @@ export function getNodeData(
   return GAME_STORY_DATA.find((n) => n.nodeId === nodeId);
 }
 
-export function getCharacter(id?: string): CharacterData | undefined {
+export function getCharacter(
+  id?: string,
+  overrides?: Record<string, CharacterData>,
+): CharacterData | undefined {
   if (!id) return undefined;
+  if (overrides?.[id]) return overrides[id];
   return CHARACTERS.find((c) => c.id === id);
 }
 
-export function getPlanet(id?: string): PlanetData | undefined {
+export function getPlanet(
+  id?: string,
+  overrides?: Record<string, PlanetData>,
+): PlanetData | undefined {
   if (!id) return undefined;
+  if (overrides?.[id]) return overrides[id];
   return PLANETS.find((p) => p.id === id);
 }
 
-export function getPlanetByNodeId(nodeId: string): PlanetData | undefined {
+export function getPlanetByNodeId(
+  nodeId: string,
+  overrides?: Record<string, PlanetData>,
+): PlanetData | undefined {
   // 아주 단순한 prefix 기반 매핑 (N -> 고양이별, C -> 카르보스, K -> 캐플러)
-  if (nodeId.startsWith("N")) return PLANETS.find((p) => p.id === "P_CAT_STAR");
-  if (nodeId.startsWith("C")) return PLANETS.find((p) => p.id === "P_CARBOSE");
-  if (nodeId.startsWith("K"))
-    return PLANETS.find((p) => p.id === "P_KEPLER_186F");
-  return undefined;
+  let id: string | undefined;
+  if (nodeId.startsWith("N")) id = "P_CAT_STAR";
+  else if (nodeId.startsWith("C")) id = "P_CARBOSE";
+  else if (nodeId.startsWith("K")) id = "P_KEPLER_186F";
+  return getPlanet(id, overrides);
+}
+
+/**
+ * 모든 시드 + 오버라이드를 머지한 마스터 리스트.
+ * Admin CMS / 시뮬레이터가 최신본을 단일 소스에서 읽기 위해 사용.
+ */
+export function mergedCharacters(
+  overrides: Record<string, CharacterData>,
+): CharacterData[] {
+  const map = new Map<string, CharacterData>();
+  CHARACTERS.forEach((c) => map.set(c.id, c));
+  Object.values(overrides).forEach((c) => map.set(c.id, c));
+  return Array.from(map.values());
+}
+
+export function mergedPlanets(
+  overrides: Record<string, PlanetData>,
+): PlanetData[] {
+  const map = new Map<string, PlanetData>();
+  PLANETS.forEach((p) => map.set(p.id, p));
+  Object.values(overrides).forEach((p) => map.set(p.id, p));
+  return Array.from(map.values());
+}
+
+export function mergedStoryNodes(
+  overrides: Record<string, StoryNode>,
+): StoryNode[] {
+  const map = new Map<string, StoryNode>();
+  GAME_STORY_DATA.forEach((n) => map.set(n.nodeId, n));
+  Object.values(overrides).forEach((n) => map.set(n.nodeId, n));
+  return Array.from(map.values()).sort((a, b) =>
+    a.nodeId.localeCompare(b.nodeId),
+  );
+}
+
+/**
+ * backgroundId (한글 토큰) → 매니페스트 슬러그 매핑.
+ * scripts/generate-assets.ts 의 slug 와 동기화.
+ */
+const BG_SLUG_MAP: Record<string, string> = {
+  고양이별_도시: "bg_cat_star_city",
+  고양이별_연구소: "bg_cat_star_lab",
+  카르보스_외각: "bg_carbose_outskirts",
+  카르보스_도시: "bg_carbose_city",
+  캐플러_야영지: "bg_kepler_camp",
+  검은화면: "bg_black_screen",
+};
+
+export function getBackgroundUrl(backgroundId?: string): string | undefined {
+  if (!backgroundId) return undefined;
+  const slug = BG_SLUG_MAP[backgroundId];
+  return slug ? assetUrl(slug) : undefined;
 }

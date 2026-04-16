@@ -2,9 +2,10 @@
 
 import SceneHeader from "./SceneHeader";
 import { useGameStore } from "@/core/store/useGameStore";
-import { PLANETS, getPlanet } from "@/core/parser/simulationData";
+import { mergedPlanets, getPlanet } from "@/core/parser/simulationData";
 import PlanetIcon from "./PlanetIcon";
 import { Lock } from "lucide-react";
+import { useMemo } from "react";
 
 /**
  * 행성 탭 (planet.png 매칭).
@@ -17,8 +18,13 @@ export default function PlanetTab() {
   const unlocked = useGameStore((s) => s.navigation.unlockedPlanets);
   const setCurrentNodeId = useGameStore((s) => s.setCurrentNodeId);
   const setPlanet = useGameStore((s) => s.setPlanet);
+  const planetOverrides = useGameStore((s) => s.planets);
 
-  const focused = getPlanet(selected ?? undefined);
+  const planets = useMemo(
+    () => mergedPlanets(planetOverrides),
+    [planetOverrides],
+  );
+  const focused = getPlanet(selected ?? undefined, planetOverrides);
 
   return (
     <div className="flex flex-col flex-1 bg-slate-50 min-h-0">
@@ -29,7 +35,7 @@ export default function PlanetTab() {
 
       <div className="flex-1 overflow-y-auto p-3 space-y-3 min-h-0">
         {!focused ? (
-          PLANETS.map((p) => {
+          planets.map((p) => {
             const isUnlocked = unlocked.includes(p.id);
             return (
               <button

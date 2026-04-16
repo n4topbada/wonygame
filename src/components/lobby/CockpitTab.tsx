@@ -1,11 +1,11 @@
 "use client";
 
 import { useGameStore } from "@/core/store/useGameStore";
-import { PLANETS, getPlanet } from "@/core/parser/simulationData";
+import { mergedPlanets, getPlanet } from "@/core/parser/simulationData";
 import PlanetIcon from "./PlanetIcon";
 import { Settings, Lock, Check } from "lucide-react";
 import { motion } from "framer-motion";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 /**
  * 우주선 조종실 (lobby.png 매칭).
@@ -19,9 +19,15 @@ export default function CockpitTab() {
   const setPlanet = useGameStore((s) => s.setPlanet);
   const currentPlanet = useGameStore((s) => s.navigation.currentPlanet);
   const unlocked = useGameStore((s) => s.navigation.unlockedPlanets);
+  const planetOverrides = useGameStore((s) => s.planets);
+
+  const planets = useMemo(
+    () => mergedPlanets(planetOverrides),
+    [planetOverrides],
+  );
 
   const [focusId, setFocusId] = useState<string>(currentPlanet);
-  const focused = getPlanet(focusId) ?? PLANETS[0];
+  const focused = getPlanet(focusId, planetOverrides) ?? planets[0];
 
   const handleDepart = () => {
     if (!unlocked.includes(focused.id)) return;
@@ -53,7 +59,7 @@ export default function CockpitTab() {
         {/* 콘솔 위에 떠있는 행성들 */}
         <div className="flex h-full items-center justify-center">
           <div className="grid grid-cols-3 gap-3 px-2">
-            {PLANETS.map((p) => {
+            {planets.map((p) => {
               const isUnlocked = unlocked.includes(p.id);
               const isFocused = p.id === focusId;
               return (

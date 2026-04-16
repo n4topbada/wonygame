@@ -1,9 +1,13 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import {
+  AdminTab,
+  AssetEntry,
+  CharacterData,
   GlobalGameState,
   LobbyTab,
   LogEntry,
+  PlanetData,
   StoryNode,
 } from "../types/schema";
 
@@ -30,13 +34,22 @@ interface GameStore extends GlobalGameState {
   setIsAdminOpen: (v: boolean) => void;
   setIsSettingsOpen: (v: boolean) => void;
   setIsInventoryOpen: (v: boolean) => void;
+  setAdminTab: (tab: AdminTab) => void;
 
   // ─── Settings ───────────────────────────────
   setSettings: (patch: Partial<GlobalGameState["settings"]>) => void;
 
-  // ─── Admin / Runtime Story Node Overrides ───
+  // ─── Admin / Runtime CRUD ───────────────────
   upsertStoryNode: (node: StoryNode) => void;
   removeStoryNode: (nodeId: string) => void;
+  upsertCharacter: (ch: CharacterData) => void;
+  removeCharacter: (id: string) => void;
+  upsertPlanet: (p: PlanetData) => void;
+  removePlanet: (id: string) => void;
+  upsertAsset: (a: AssetEntry) => void;
+  removeAsset: (id: string) => void;
+  /** 매니페스트에 있는데 라이브러리에 없는 자산만 seed 로 추가 (idempotent). */
+  seedAssetsFromManifest: (entries: AssetEntry[]) => void;
 
   // ─── Reset ──────────────────────────────────
   resetGame: () => void;
@@ -70,8 +83,12 @@ const initialState: GlobalGameState = {
     isAdminOpen: false,
     isSettingsOpen: false,
     isInventoryOpen: false,
+    adminTab: "story",
   },
   storyNodes: {},
+  characters: {},
+  planets: {},
+  assets: [],
 };
 
 export const useGameStore = create<GameStore>()(
@@ -158,6 +175,7 @@ export const useGameStore = create<GameStore>()(
         set((s) => ({ ui: { ...s.ui, isSettingsOpen: v } })),
       setIsInventoryOpen: (v) =>
         set((s) => ({ ui: { ...s.ui, isInventoryOpen: v } })),
+      setAdminTab: (tab) => set((s) => ({ ui: { ...s.ui, adminTab: tab } })),
 
       // ─── Settings ───────────────────────────
       setSettings: (patch) =>
@@ -176,12 +194,59 @@ export const useGameStore = create<GameStore>()(
           return { storyNodes: next };
         }),
 
+      // ─── Character Overrides ────────────────
+      upsertCharacter: (ch) =>
+        set((s) => ({ characters: { ...s.characters, [ch.id]: ch } })),
+
+      removeCharacter: (id) =>
+        set((s) => {
+          const next = { ...s.characters };
+          delete next[id];
+          return { characters: next };
+        }),
+
+      // ─── Planet Overrides ───────────────────
+      upsertPlanet: (p) =>
+        set((s) => ({ planets: { ...s.planets, [p.id]: p } })),
+
+      removePlanet: (id) =>
+        set((s) => {
+          const next = { ...s.planets };
+          delete next[id];
+          return { planets: next };
+        }),
+
+      // ─── Asset Library ──────────────────────
+      upsertAsset: (a) =>
+        set((s) => {
+          const idx = s.assets.findIndex((x) => x.id === a.id);
+          if (idx >= 0) {
+            const next = [...s.assets];
+            next[idx] = a;
+            return { assets: next };
+          }
+          return { assets: [a, ...s.assets] };
+        }),
+
+      removeAsset: (id) =>
+        set((s) => ({ assets: s.assets.filter((a) => a.id !== id) })),
+
+      seedAssetsFromManifest: (entries) =>
+        set((s) => {
+          const existing = new Set(s.assets.map((a) => a.id));
+          const toAdd = entries.filter((e) => !existing.has(e.id));
+          if (toAdd.length === 0) return {};
+          return { assets: [...toAdd, ...s.assets] };
+        }),
+
       // ─── Reset ──────────────────────────────
       resetGame: () => set(initialState),
     }),
     {
       name: "wony-vn-save",
-      // 노드 오버라이드는 Admin 전용 휘발 데이터로 두고 싶으면 partialize 사용 가능
+      version: 2,
+      // 노드 / 캐릭터 / 행성 / 에셋 오버라이드도 저장 — Admin 작업물 보존
+      // partialize 로 거대한 base64 dataUrl 만 들어내고 싶으면 여기서 필터.
     },
   ),
 );

@@ -10,8 +10,9 @@ interface Props {
 }
 
 /**
- * 행성 일러스트 (3D 그라디언트 + 토성 고리 옵션).
- * 별도의 PNG 에셋 없이 inline-SVG 로 모든 행성을 표현한다.
+ * 행성 일러스트.
+ * - planet.imageUrl 이 있으면 <img> 사용 (Gemini 생성물 / 업로드).
+ * - 없으면 inline-SVG (3D 그라디언트 + 토성 고리) fallback.
  */
 export default function PlanetIcon({
   planet,
@@ -19,6 +20,28 @@ export default function PlanetIcon({
   className,
   locked,
 }: Props) {
+  if (planet.imageUrl) {
+    return (
+      <div
+        className={cn(
+          "relative rounded-full overflow-hidden shrink-0",
+          locked && "grayscale opacity-60",
+          className,
+        )}
+        style={{ width: size, height: size }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={planet.imageUrl}
+          alt={planet.name}
+          className="size-full object-cover"
+          draggable={false}
+        />
+      </div>
+    );
+  }
+
+  // ── SVG fallback ──
   const [c1, c2] = planet.palette;
   const gradId = `pg-${planet.id}`;
   const ringGradId = `pgr-${planet.id}`;
@@ -64,7 +87,6 @@ export default function PlanetIcon({
       <circle cx="50" cy="50" r="32" fill={`url(#${shadowId})`} />
 
       {planet.ringed && (
-        // 행성 앞쪽으로 지나가는 고리 일부
         <path
           d="M 8 60 Q 50 80 92 50"
           fill="none"

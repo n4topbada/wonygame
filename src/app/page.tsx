@@ -4,9 +4,11 @@ import { useEffect, useState } from "react";
 import { useGameStore } from "@/core/store/useGameStore";
 import LobbyScene from "@/components/LobbyScene";
 import ExplorationScene from "@/components/ExplorationScene";
-import AdminPanel from "@/components/AdminPanel";
+import AdminPanel from "@/components/admin/AdminPanel";
 import SettingsDialog from "@/components/lobby/SettingsDialog";
 import { Wrench, X } from "lucide-react";
+import { listManifest } from "@/core/parser/assetManifest";
+import type { AssetEntry, AssetKind } from "@/core/types/schema";
 
 /**
  * 페이지 루트.
@@ -20,10 +22,26 @@ export default function Home() {
   const currentNodeId = useGameStore((s) => s.navigation.currentNodeId);
   const isAdminOpen = useGameStore((s) => s.ui.isAdminOpen);
   const setIsAdminOpen = useGameStore((s) => s.setIsAdminOpen);
+  const seedAssetsFromManifest = useGameStore((s) => s.seedAssetsFromManifest);
 
-  // Zustand persist + SSR 호환: 첫 렌더는 hydration 후 노출
+  // Zustand persist + SSR 호환: 첫 렌더는 hydration 후 노출.
+  // (의도적 hydration gate — setState-in-effect 룰을 무시)
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMounted(true);
+    // 매니페스트에 있는 자산 중 라이브러리에 없는 것만 seed (idempotent).
+    const seeded: AssetEntry[] = listManifest().map((m) => ({
+      id: `seed_${m.slug}`,
+      name: m.slug,
+      kind: m.kind as AssetKind,
+      url: m.url,
+      prompt: m.prompt,
+      source: "seed",
+      createdAt: m.createdAt,
+    }));
+    if (seeded.length) seedAssetsFromManifest(seeded);
+  }, [seedAssetsFromManifest]);
   if (!mounted) return null;
 
   return (
